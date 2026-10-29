@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>McEliece Lab</title>
+<meta name="description" content="Break a real post-quantum McEliece cryptosystem with your own Python code, right in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23f2b544'/><text x='16' y='22' font-family='monospace' font-size='16' font-weight='700' text-anchor='middle' fill='%230e1320'>Mc</text></svg>">
+<link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">Mc</span>
+    <div>
+      <h1>McEliece Lab</h1>
+      <p class="tag">Break a real post-quantum cryptosystem with your own Python code. Everything runs in your browser.</p>
+    </div>
+  </div>
+  <span id="status" class="pill pill-wait">Loading Python…</span>
+</header>
+
+<div id="isolation-warning" class="banner warn" hidden>
+  This page isn't cross-origin isolated, so the oracle scenario and the Stop button are limited. If you deployed it yourself, check that <code>vercel.json</code> was uploaded.
+</div>
+
+<main class="layout">
+  <aside class="side">
+    <section class="card">
+      <h2><span class="step">1</span> Get a challenge</h2>
+      <label class="field">Level
+        <select id="level"></select>
+      </label>
+      <label class="field">Scenario
+        <select id="scenario"></select>
+      </label>
+      <p id="scenario-hint" class="hint"></p>
+      <div class="row">
+        <button id="btn-new" class="btn primary" disabled>New challenge</button>
+        <label class="btn ghost file-btn">Load file<input id="file-input" type="file" accept=".json,application/json" hidden></label>
+      </div>
+      <div id="challenge-box" class="challenge empty">No challenge yet. Make one, or load a file from your lecturer.</div>
+      <div class="row wrap">
+        <button id="btn-download" class="btn small" disabled>Download challenge</button>
+        <button id="btn-answer" class="btn small" disabled title="The secret answer file. Only for challenges made on this page.">Download answer</button>
+        <button id="btn-reveal" class="btn small danger" disabled>Reveal answer</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Baselines to beat</h2>
+      <div class="row">
+        <select id="baseline-method" aria-label="Baseline method">
+          <option value="brute">Brute force</option>
+          <option value="prange" selected>Prange ISD (1962)</option>
+          <option value="lee-brickell">Lee–Brickell ISD (1988)</option>
+        </select>
+        <input id="baseline-seconds" type="number" min="1" max="3600" value="60" aria-label="Seconds" title="Maximum seconds">
+        <span class="unit">s</span>
+      </div>
+      <button id="btn-baseline" class="btn" disabled>Run baseline</button>
+    </section>
+
+    <section class="card">
+      <h2>Tools</h2>
+      <div class="grid2">
+        <button class="btn small tool" data-tool="demo" disabled>Demo</button>
+        <button class="btn small tool" data-tool="levels" disabled>Levels</button>
+        <button class="btn small tool" data-tool="estimate" disabled>Estimate level</button>
+        <button class="btn small tool" data-tool="selftest" disabled>Self-test</button>
+      </div>
+      <p class="hint">Output appears in the console.</p>
+    </section>
+  </aside>
+
+  <section class="work">
+    <section class="card">
+      <div class="card-head">
+        <h2><span class="step">2</span> Write your attack</h2>
+        <div class="row wrap">
+          <input id="name" type="text" placeholder="Your name" aria-label="Your name" maxlength="40">
+          <label class="inline">Time limit <input id="time-limit" type="number" min="1" max="3600" value="300"> s</label>
+        </div>
+      </div>
+      <div id="editor"></div>
+      <div class="row wrap toolbar">
+        <button id="btn-run" class="btn primary" disabled>▶ Run attack</button>
+        <button id="btn-stop" class="btn danger" disabled>■ Stop</button>
+        <span class="spacer"></span>
+        <button id="btn-save" class="btn ghost small">Save .py</button>
+        <label class="btn ghost small file-btn">Open .py<input id="py-input" type="file" accept=".py,text/x-python" hidden></label>
+        <button id="btn-reset" class="btn ghost small">Reset to template</button>
+      </div>
+    </section>
+
+    <div id="result" class="result" hidden></div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Console</h2>
+        <button id="btn-clear" class="btn ghost small">Clear</button>
+      </div>
+      <pre id="console" class="console" aria-live="polite"></pre>
+    </section>
+
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="guide" role="tab">Guide</button>
+        <button class="tab" data-tab="results" role="tab">My results</button>
+      </div>
+
+      <div class="tabpane" id="tab-guide">
+        <h3>How it works</h3>
+        <p>This is a real McEliece cryptosystem built on binary Goppa codes, the same kind of code Classic McEliece uses, just smaller. Alice's secret code is hidden behind a random scrambler and shuffle; the disguised version is the <b>public key</b>, a k × n grid of bits.</p>
+        <p><b>Encryption:</b> <code>c = m · G_pub XOR e</code>, where <code>m</code> is a k-bit message and <code>e</code> has exactly <b>t</b> ones (the deliberate errors). <b>Your job:</b> recover <code>m</code> or <code>e</code> from the public key and the ciphertext alone.</p>
+
+        <h3>What your <code>attack(ch)</code> gets</h3>
+        <table class="ref">
+          <tr><td><code>ch.n, ch.k, ch.t</code></td><td>codeword length, message length, number of errors</td></tr>
+          <tr><td><code>ch.public_key</code></td><td>list of k ints: the rows of the public generator matrix</td></tr>
+          <tr><td><code>ch.ciphertext</code>, <code>ch.ciphertexts</code></td><td>the ciphertext (the resend scenario gives two)</td></tr>
+          <tr><td><code>ch.scenario</code>, <code>ch.description</code></td><td>which scenario, plus a hint</td></tr>
+          <tr><td><code>ch.extra</code></td><td>scenario extras: pivots, seed size, message format</td></tr>
+          <tr><td><code>ch.oracle</code></td><td>oracle scenario only: <code>oracle(c)</code> returns True if <code>c</code> decrypts</td></tr>
+        </table>
+        <p><b>Bits:</b> a vector is a Python <code>int</code>; bit <code>j</code> (<code>1 &lt;&lt; j</code>) is position <code>j</code>.</p>
+        <p><b>Return</b> the message (an int, a <code>"0101…"</code> string, or <code>{"message": m}</code>) or the error vector (<code>{"error": e}</code>).</p>
+
+        <h3>Helpers: <code>import mceliece_lab as ml</code></h3>
+        <p><code>ml.weight</code>, <code>ml.vec_mat</code>, <code>ml.rref</code>, <code>ml.parity_check_from_generator</code>, <code>ml.is_codeword</code>, <code>ml.solve_message</code>, <code>ml.error_from_seed</code>, <code>ml.bits_to_text</code>, <code>ml.set_bits</code>, <code>ml.bits_to_str</code>, <code>ml.estimate</code>.</p>
+
+        <h3>Scenarios</h3>
+        <table class="ref">
+          <tr><td><b>standard</b></td><td>No mistakes. Pure decoding power: brute force, Prange, Lee–Brickell, Stern…</td></tr>
+          <tr><td><b>resend</b></td><td>The same message was sent twice with different errors. What does <code>c1 XOR c2</code> tell you?</td></tr>
+          <tr><td><b>weak-rng</b></td><td>The sender's random generator had only a 16-bit seed. How many seeds are there?</td></tr>
+          <tr><td><b>leaky</b></td><td>Systematic public key and a raw text message. Look at the pivot columns.</td></tr>
+          <tr><td><b>oracle</b></td><td>The server says whether a ciphertext decrypts. What happens if you flip one bit?</td></tr>
+        </table>
+
+        <h3>Ideas, easiest to hardest</h3>
+        <ol>
+          <li>Brute force every error pattern (the starter template).</li>
+          <li><b>Prange (1962):</b> pick k random columns, hope they're error-free, solve, check the weight.</li>
+          <li><b>Lee–Brickell (1988):</b> allow 1–2 errors inside the chosen columns.</li>
+          <li><b>Stern / Dumer:</b> split the columns in half and match the halves.</li>
+          <li>Speed tricks: reuse eliminations between rounds, smarter weight checks.</li>
+        </ol>
+
+        <h3>Rules</h3>
+        <p>Only use what's in <code>ch</code>. Your code runs in your own browser, separate from the part that holds the secret key. On a challenge you made yourself, "Reveal answer" is there if you give up.</p>
+        <p class="hint">Teaching tool only: tiny parameters, not constant-time, never for real data.</p>
+      </div>
+
+      <div class="tabpane" id="tab-results" hidden>
+        <p class="hint">Saved in this browser only.</p>
+        <div class="table-wrap"><table id="results-table" class="results"></table></div>
+        <div class="row">
+          <button id="btn-export" class="btn small">Export CSV</button>
+          <button id="btn-clear-results" class="btn small ghost">Clear results</button>
+        </div>
+      </div>
+    </section>
+  </section>
+</main>
+
+<footer class="foot">McEliece Lab · Python runs locally via Pyodide · Teaching use only</footer>
+
+<script src="vendor/codemirror/codemirror.js"></script>
+<script src="vendor/codemirror/python.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
